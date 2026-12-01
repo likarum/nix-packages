@@ -93,6 +93,24 @@ jobs:
       - name: Build and validate before proposing the update
         if: steps.pin.outputs.propose == 'true'
         run: nix flake check --print-build-logs
+      # Git cannot create updates/<package>/<release> while a branch named
+      # exactly updates/<package> exists (the naming used before #11). Remove
+      # such a leftover once no open pull request uses it.
+      - name: Remove a leftover updates/<package> branch
+        if: steps.pin.outputs.propose == 'true'
+        env:
+          LEGACY: updates/${{ matrix.package }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GH_REPO/git/ref/heads/$LEGACY" > /dev/null 2>&1 || exit 0
+          open="$(gh api "repos/$GH_REPO/pulls?state=open&head=${GH_REPO%%/*}:$LEGACY" --jq length)"
+          if [[ "$open" != 0 ]]; then
+            echo "::error::$LEGACY blocks updates/<package>/<release> but still has an open pull request; merge or close it"
+            exit 1
+          fi
+          gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$LEGACY"
+          echo "::notice::deleted leftover branch $LEGACY"
       - name: Open or refresh update PR
         if: steps.pin.outputs.propose == 'true'
         uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7
