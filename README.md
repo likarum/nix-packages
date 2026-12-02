@@ -1,6 +1,6 @@
 # nix-packages
 
-Recettes personnelles de likarum. Un flake, huit paquets, mises à jour proposées
+Recettes personnelles de likarum. Un flake, neuf paquets, mises à jour proposées
 par GitHub Actions. Aucun déploiement, service persistant, cache tiers ou secret
 n'est ajouté par ce flake.
 
