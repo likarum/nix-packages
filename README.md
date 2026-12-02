@@ -11,6 +11,7 @@ n'est ajouté par ce flake.
 | `claude-desktop` | `.deb` Anthropic ; environnement FHS, correctifs Cowork ; options `browser` et `passwordStore` |
 | `chatgpt-desktop` | `.deb` OpenAI ; adaptation ELF, copie depuis le store et détection libc ; options `browser` et `passwordStore` |
 | `coroslink` | AppImage du projet CorosLink ; lanceur, icône, ffmpeg/yt-dlp |
+| `comfyui-desktop` | AppImage ToDesktop officielle de Comfy Desktop (ComfyUI) ; environnement FHS pour les wheels Python/ROCm installées au premier lancement |
 | `claude-code-libsecret` | Claude Code de nixpkgs-unstable avec libsecret dans le chemin des bibliothèques |
 | `sddm-theme-hexa-retro` | Thème QML maison et animation issue du thème Plymouth hexa_retro |
 | `fastflowlm` | Archive portable officielle FastFlowLM (commande `flm`), avec XRT 2.25 et le greffon `amdxdna` embarqués ; **non libre** |
@@ -139,6 +140,20 @@ l'inférence ne sont validés que sur une machine équipée ; un build vert ne l
 garantit pas. La mise à jour automatique (`scripts/update.py`, workflow Update)
 ne les couvre pas encore.
 
+## Comfy Desktop (`comfyui-desktop`)
+
+AppImage officielle (ToDesktop), binaire `comfyui-desktop`. Au premier lancement,
+l'application crée un environnement Python avec uv (PyTorch, ROCm pour AMD) dans
+le répertoire utilisateur, hors du store : l'environnement FHS fournit les
+bibliothèques usuelles des wheels manylinux (libstdc++, zlib, libGL, libdrm,
+numactl, glib, Vulkan, git...). L'accès GPU relève de l'hôte (groupes `render` et
+`video`, pilote amdgpu). Licence de la source : AGPL-3.0-or-later (ou licence
+commerciale) ; le paquet n'est pas `unfree`.
+
+L'auto-update d'Electron (electron-updater, fournisseur générique) n'a pas
+d'interrupteur documenté : l'AppImage du store est en lecture seule, une mise à
+jour in situ échoue sans dommage. La version suit le dépôt, via `scripts/update.py`.
+
 ## Mises à jour
 
 - Tous les jours à 05:17 UTC : recherche de versions Claude Desktop, ChatGPT et
@@ -192,6 +207,7 @@ nix develop
 python3 scripts/update.py chatgpt-desktop --verify
 python3 scripts/update.py claude-desktop --check
 python3 scripts/update.py coroslink
+python3 scripts/update.py comfyui-desktop
 nix flake update nixpkgs nixpkgs-unstable
 nix flake check --print-build-logs
 ```

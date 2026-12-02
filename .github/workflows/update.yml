@@ -8,7 +8,7 @@ on:
         description: Package to update (inputs updates both nixpkgs pins)
         type: choice
         default: all
-        options: [all, claude-desktop, chatgpt-desktop, coroslink, inputs]
+        options: [all, claude-desktop, chatgpt-desktop, coroslink, comfyui-desktop, inputs]
 
 permissions:
   contents: read
@@ -25,7 +25,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        package: [claude-desktop, chatgpt-desktop, coroslink, inputs]
+        package: [claude-desktop, chatgpt-desktop, coroslink, comfyui-desktop, inputs]
     permissions:
       contents: write
       pull-requests: write

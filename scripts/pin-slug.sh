@@ -12,7 +12,7 @@ inputs)
 	slug=$(jq -r '[.nodes.nixpkgs.locked.rev, .nodes["nixpkgs-unstable"].locked.rev]
 	              | map(.[0:7]) | join("-")' flake.lock)
 	;;
-claude-desktop | chatgpt-desktop | coroslink)
+claude-desktop | chatgpt-desktop | coroslink | comfyui-desktop)
 	slug=$(jq -r .version "pkgs/$package/sources.json")
 	;;
 *)

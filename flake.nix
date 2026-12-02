@@ -16,6 +16,7 @@
         claude-desktop = final.callPackage ./pkgs/claude-desktop/package.nix { };
         chatgpt-desktop = final.callPackage ./pkgs/chatgpt-desktop/package.nix { };
         coroslink = final.callPackage ./pkgs/coroslink/package.nix { };
+        comfyui-desktop = final.callPackage ./pkgs/comfyui-desktop/package.nix { };
         claude-code-libsecret = final.callPackage ./pkgs/claude-code-libsecret/package.nix {
           claude-code = (prev.unstable or unstable).claude-code;
         };
@@ -32,7 +33,7 @@
     in {
       overlays.default = overlay;
       packages.${system} = {
-        inherit (pkgs) claude-desktop chatgpt-desktop coroslink
+        inherit (pkgs) claude-desktop chatgpt-desktop coroslink comfyui-desktop
           claude-code-libsecret sddm-theme-hexa-retro fastflowlm lemonade-server luciole;
       };
       apps.${system} = builtins.listToAttrs (map (name: {
@@ -42,7 +43,7 @@
           program = nixpkgs.lib.getExe self.packages.${system}.${name};
           meta.description = "Launch ${name}";
         };
-      }) [ "claude-desktop" "chatgpt-desktop" "coroslink" "claude-code-libsecret" "fastflowlm" "lemonade-server" "luciole" ]);
+      }) [ "claude-desktop" "chatgpt-desktop" "coroslink" "comfyui-desktop" "claude-code-libsecret" "fastflowlm" "lemonade-server" "luciole" ]);
       checks.${system} = import ./tests/checks.nix { inherit pkgs; };
       devShells.${system}.default = pkgs.mkShell {
         packages = with pkgs; [ python3 curl gnupg dpkg jq git shellcheck actionlint nixfmt ];
