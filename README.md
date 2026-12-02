@@ -1,6 +1,6 @@
 # nix-packages
 
-Recettes personnelles de likarum. Un flake, sept paquets, mises à jour proposées
+Recettes personnelles de likarum. Un flake, huit paquets, mises à jour proposées
 par GitHub Actions. Aucun déploiement, service persistant, cache tiers ou secret
 n'est ajouté par ce flake.
 
@@ -15,6 +15,7 @@ n'est ajouté par ce flake.
 | `sddm-theme-hexa-retro` | Thème QML maison et animation issue du thème Plymouth hexa_retro |
 | `fastflowlm` | Archive portable officielle FastFlowLM (commande `flm`), avec XRT 2.25 et le greffon `amdxdna` embarqués ; **non libre** |
 | `lemonade-server` | Binaires officiels `lemond` et `lemonade` (API compatible OpenAI, port 13305) ; `flm` dans leur `PATH` |
+| `luciole` | Gestionnaire de fichiers Wayland de Noctalia, compilé depuis un commit de `main` (aucune release amont) ; GCC 16, wayland-protocols 1.50 ; **épinglé à la main**, hors mises à jour automatiques |
 
 Les sorties exposées et la CI ciblent **x86_64-linux**. Les manifests Debian
 conservent aussi les hashes arm64, sans prétendre valider cette architecture.

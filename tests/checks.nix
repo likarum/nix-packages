@@ -1,9 +1,9 @@
 { pkgs }:
 let
-  inherit (pkgs) lib chatgpt-desktop claude-desktop coroslink claude-code-libsecret sddm-theme-hexa-retro fastflowlm lemonade-server;
+  inherit (pkgs) lib chatgpt-desktop claude-desktop coroslink claude-code-libsecret sddm-theme-hexa-retro fastflowlm lemonade-server luciole;
 in {
   inherit chatgpt-desktop claude-desktop coroslink claude-code-libsecret sddm-theme-hexa-retro
-    fastflowlm lemonade-server;
+    fastflowlm lemonade-server luciole;
 
   update-validation = pkgs.runCommand "update-validation" { nativeBuildInputs = [ pkgs.python3 ]; } ''
     export PYTHONDONTWRITEBYTECODE=1

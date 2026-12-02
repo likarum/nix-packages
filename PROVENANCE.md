@@ -50,6 +50,16 @@
   `flm.prefer_system = true` (jq), désignée par `LEMONADE_DEFAULTS_PATH` dans le
   wrapper de `lemond`, pour que Lemonade utilise le `flm` du paquet au lieu de
   télécharger son propre FLM.
+- `pkgs/luciole/package.nix` : adapté de `nix/package.nix` amont
+  (https://github.com/noctalia-dev/luciole, MIT, commit
+  `aadff3072e7e63262ce91ee3b6fd47d19c6f616d`, CI amont verte). Adaptations
+  locales : `fetchFromGitHub` au lieu de la source locale, `gcc16Stdenv`
+  (l'amont vérifie GCC 16 ; le GCC 15.3 de nixos-26.05 n'est pas validé),
+  wayland-protocols 1.50 (le 1.48 de nixos-26.05 est sous le minimum 1.49),
+  `-Dnative_optimizations=false` et `build_revision` fixé au SHA court. Aucune
+  mise à jour automatique : l'amont n'a pas de release, et fusionner un `main`
+  non relu après un délai ne serait pas une relecture. Monter `rev`, `version`
+  et `hash` à la main.
 - Étudié sans reprise de code : https://github.com/noamsto/nix-amd-ai (MIT,
   commit `e11eddc66283c8b99a29b2ecfc719d6e7e50f791`), qui compile XRT, le greffon,
   FastFlowLM et Lemonade depuis les sources. Aucune recette n'en a été copiée,
