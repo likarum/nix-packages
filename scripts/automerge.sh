@@ -18,7 +18,7 @@ dry_run="${DRY_RUN:-false}"
 # The one generated file the updater is allowed to change for this package.
 case "$package" in
 inputs) pinned=flake.lock ;;
-claude-desktop | chatgpt-desktop | coroslink) pinned="pkgs/$package/sources.json" ;;
+claude-desktop | chatgpt-desktop | coroslink | comfyui-desktop) pinned="pkgs/$package/sources.json" ;;
 *)
 	echo "unknown package: $package" >&2
 	exit 1

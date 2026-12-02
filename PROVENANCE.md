@@ -19,6 +19,16 @@
   Source produit : https://learn.chatgpt.com/docs/linux/linux-app.
 - `pkgs/coroslink/` : recette extraite de `common/coroslink.nix`, configuration
   personnelle de likarum. Binaire : https://github.com/JunAkerBuilds/CorosLink.
+- `pkgs/comfyui-desktop/` : recette originale. Binaire : AppImage ToDesktop de Comfy
+  Desktop (https://github.com/Comfy-Org/Comfy-Desktop, source en double licence
+  AGPL-3.0-or-later / commerciale, d'où `agpl3Plus`). Métadonnées de version :
+  `https://download.todesktop.com/241130tqe9q3y/latest-linux.yml` (electron-builder) ;
+  la recette épingle l'URL versionnée du fichier nommé
+  (`comfyui-desktop-2-<version>-build-<id>-x86_64.AppImage`), jamais l'URL « latest ».
+  `scripts/update.py` lit ce YAML, télécharge le fichier, vérifie le `sha512`
+  annoncé et enregistre le hash SHA-256 SRI. Pas de signature claimée. L'amont ne
+  publie que la dernière version : un pin ancien devient vérifiable seulement
+  tant qu'il reste la dernière.
 - `pkgs/claude-code-libsecret/` : wrapper extrait de `common/users.nix`, sans
   modifier le binaire Claude Code fourni par nixpkgs-unstable.
 - `pkgs/sddm-theme-hexa-retro/` : recette et QML extraits de

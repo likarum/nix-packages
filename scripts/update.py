@@ -18,7 +18,7 @@ OPENAI_REPO = "https://persistent.oaistatic.com/codex-app-prod/linux/deb"
 CLAUDE_REPO = "https://downloads.claude.ai/claude-desktop/apt/stable"
 OPENAI_KEY = "3BFA0E4AE8B8CC16A2D9BA684A3B4A566C4660E4"
 ARCHES = {"x86_64-linux": "amd64", "aarch64-linux": "arm64"}
-PACKAGES = ("claude-desktop", "chatgpt-desktop", "coroslink")
+PACKAGES = ("claude-desktop", "chatgpt-desktop", "coroslink", "comfyui-desktop")
 
 
 def make_request(url):
@@ -172,6 +172,32 @@ def coros_manifest(version=None):
         "url": expected_url, "hash": sri(digest)}}}
 
 
+COMFY_BASE = "https://download.todesktop.com/241130tqe9q3y"
+
+
+def comfy_manifest(version=None):
+    """Follow latest-linux.yml (electron-builder metadata), pin the versioned file."""
+    meta = fetch(f"{COMFY_BASE}/latest-linux.yml").decode()
+    top = re.search(r"^version: (\S+)$", meta, re.M)
+    path = re.search(r"^path: (\S+)$", meta, re.M)
+    sha512 = re.search(r"^sha512: (\S+)$", meta, re.M)
+    if not (top and path and sha512):
+        raise ValueError("unexpected latest-linux.yml layout")
+    new_version, filename = top.group(1), path.group(1)
+    version_key(new_version)
+    if version is not None and version != new_version:
+        # Only the latest release is published; --verify then checks the pin as is.
+        raise ValueError(f"comfyui-desktop {version} is no longer the published release")
+    if not re.fullmatch(rf"comfyui-desktop-2-{re.escape(new_version)}-build-[0-9a-z]+-x86_64\.AppImage", filename):
+        raise ValueError(f"unexpected AppImage name: {filename!r}")
+    url = f"{COMFY_BASE}/{filename}"
+    data = fetch(url)
+    if base64.b64encode(hashlib.sha512(data).digest()).decode() != sha512.group(1):
+        raise ValueError("ComfyUI Desktop AppImage differs from the advertised sha512")
+    return {"version": new_version, "sources": {"x86_64-linux": {
+        "url": url, "hash": sri(hashlib.sha256(data).hexdigest())}}}
+
+
 def normalized(manifest):
     # Ignore legacy informational fields, compare the actual pin only.
     return {"version": manifest["version"], "sources": {
@@ -195,7 +221,12 @@ def main():
     file = ROOT / "pkgs" / args.package / "sources.json"
     old = json.loads(file.read_text())
     version = old["version"] if args.verify else None
-    new = coros_manifest(version) if args.package == "coroslink" else deb_manifest(args.package, version)
+    if args.package == "coroslink":
+        new = coros_manifest(version)
+    elif args.package == "comfyui-desktop":
+        new = comfy_manifest(version)
+    else:
+        new = deb_manifest(args.package, version)
     validate_transition(old, new)
     if args.verify or normalized(old) == normalized(new):
         print(f"{args.package}: verified {old['version']}")
