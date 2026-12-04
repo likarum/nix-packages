@@ -7,17 +7,25 @@ set -euo pipefail
 
 package="${1:?usage: pin-slug.sh PACKAGE}"
 
+# The name reaches a file path below; keep it to what a package may be called.
+if [[ ! $package =~ ^[0-9A-Za-z][0-9A-Za-z.-]*$ ]]; then
+	echo "refusing unexpected package name: $package" >&2
+	exit 1
+fi
+
 case "$package" in
 inputs)
 	slug=$(jq -r '[.nodes.nixpkgs.locked.rev, .nodes["nixpkgs-unstable"].locked.rev]
 	              | map(.[0:7]) | join("-")' flake.lock)
 	;;
-claude-desktop | chatgpt-desktop | coroslink | comfyui-desktop)
-	slug=$(jq -r .version "pkgs/$package/sources.json")
-	;;
 *)
-	echo "unknown package: $package" >&2
-	exit 1
+	# Any package carrying a pin, so a new recipe needs no edit here.
+	pin="pkgs/$package/sources.json"
+	if [[ ! -f $pin ]]; then
+		echo "no pinned package named $package" >&2
+		exit 1
+	fi
+	slug=$(jq -r .version "$pin")
 	;;
 esac
 

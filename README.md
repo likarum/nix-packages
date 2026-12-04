@@ -137,8 +137,8 @@ Lemonade avec l'adaptation ci-dessus.
 Limites : ces paquets sont construits et testés sans NPU (démarrage, aide, liste
 des modèles, serveur sans modèle). `flm validate`, le chargement d'un modèle et
 l'inférence ne sont validés que sur une machine équipée ; un build vert ne les
-garantit pas. La mise à jour automatique (`scripts/update.py`, workflow Update)
-ne les couvre pas encore.
+garantit pas. La mise à jour automatique les couvre : chaque version ouvre sa PR
+et passe par le délai de 7 jours comme les autres paquets, sans essai sur NPU.
 
 ## Comfy Desktop (`comfyui-desktop`)
 
@@ -156,12 +156,22 @@ jour in situ échoue sans dommage. La version suit le dépôt, via `scripts/upda
 
 ## Mises à jour
 
-- Tous les jours à 05:17 UTC : recherche de versions Claude Desktop, ChatGPT et
-  CorosLink. Le cron GitHub est indicatif et peut être retardé.
+- Tous les jours à 05:17 UTC : recherche de nouvelles versions pour chaque paquet
+  épinglé. Le cron GitHub est indicatif et peut être retardé.
 - Le lundi : mise à jour des deux inputs nixpkgs, qui mettent aussi à jour Claude
   Code et la base du thème.
-- À la demande : Actions → Update → Run workflow, avec sélection d'un paquet ou
-  de tous les paquets (`all` inclut les inputs).
+- À la demande : Actions → Update → Run workflow, en saisissant un nom de paquet
+  ou `all` (qui inclut les inputs). Un nom inconnu fait échouer le run au lieu de
+  ne rien mettre à jour en silence.
+- La matrice des deux workflows vient de `scripts/update.py --list` : un paquet
+  ajouté à l'updater y entre sans toucher aux workflows.
+- Couverture vérifiée par les tests : toute recette de `pkgs/` doit être gérée par
+  l'updater, ou figurer dans `UNMANAGED` (`scripts/update.py`) avec sa raison.
+  Sinon `tests/test_update.py` échoue, et le build avec. Un nouveau paquet ne peut
+  donc pas rester hors du cycle de mise à jour par oubli. Aujourd'hui hors
+  updater : `claude-code-libsecret` et `sddm-theme-hexa-retro` (suivent les inputs
+  nixpkgs) et `luciole` (l'amont ne publie aucune release ; le pin est un commit
+  choisi à la main, CI amont verte).
 - Une PR par version : la branche est `updates/<paquet>/<version>` (pour les
   inputs, les deux revs de lock abrégées). Une nouvelle version ouvre donc sa
   propre PR au lieu de réécrire celle de la précédente.
@@ -204,10 +214,11 @@ Commandes locales :
 
 ```bash
 nix develop
+python3 scripts/update.py --list
 python3 scripts/update.py chatgpt-desktop --verify
 python3 scripts/update.py claude-desktop --check
-python3 scripts/update.py coroslink
-python3 scripts/update.py comfyui-desktop
+python3 scripts/update.py fastflowlm
+python3 scripts/update.py lemonade-server
 nix flake update nixpkgs nixpkgs-unstable
 nix flake check --print-build-logs
 ```

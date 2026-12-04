@@ -3,6 +3,7 @@
 import argparse
 import base64
 import datetime as dt
+import functools
 import hashlib
 import json
 import os
@@ -18,7 +19,31 @@ OPENAI_REPO = "https://persistent.oaistatic.com/codex-app-prod/linux/deb"
 CLAUDE_REPO = "https://downloads.claude.ai/claude-desktop/apt/stable"
 OPENAI_KEY = "3BFA0E4AE8B8CC16A2D9BA684A3B4A566C4660E4"
 ARCHES = {"x86_64-linux": "amd64", "aarch64-linux": "arm64"}
-PACKAGES = ("claude-desktop", "chatgpt-desktop", "coroslink", "comfyui-desktop")
+# Blocks a manifest may pin: the payload, plus a secondary archive for a recipe
+# that needs one. Every other manifest field is informational.
+BLOCKS = ("sources", "resources")
+# Packages pinned straight from a GitHub release: the repository, and the asset
+# name of each block. Adding a release-hosted package is one entry here, and
+# test_update.py refuses a pinned package that no updater handles.
+GITHUB_RELEASES = {
+    "coroslink": {
+        "repo": "JunAkerBuilds/CorosLink",
+        "assets": {"sources": "CorosLink-{version}.AppImage"},
+    },
+    "fastflowlm": {
+        "repo": "ROCm/FastFlowLM",
+        "assets": {"sources": "fastflowlm_{version}_linux.tar.gz"},
+    },
+    "lemonade-server": {
+        "repo": "lemonade-sdk/lemonade",
+        "assets": {
+            "sources": "lemonade-embeddable-{version}-ubuntu-x64.tar.gz",
+            # The Debian release name is upstream's own asset name. A rename
+            # fails the update loudly instead of pinning some other file.
+            "resources": "lemonade-server_{version}-debian13_amd64.deb",
+        },
+    },
+}
 
 
 def make_request(url):
@@ -150,26 +175,34 @@ def deb_manifest(name, version=None):
     return {"version": versions.pop(), "sources": sources}
 
 
-def coros_manifest(version=None):
-    base = "https://api.github.com/repos/JunAkerBuilds/CorosLink/releases"
+def github_release_manifest(package, version=None):
+    """Pin the assets of one GitHub release, by the names in GITHUB_RELEASES."""
+    spec = GITHUB_RELEASES[package]
+    repo = spec["repo"]
+    base = f"https://api.github.com/repos/{repo}/releases"
     suffix = f"tags/v{version}" if version else "latest"
     release = json.loads(fetch(f"{base}/{suffix}"))
     if release.get("draft") or release.get("prerelease"):
         raise ValueError("refusing prerelease or draft")
     version = release["tag_name"].removeprefix("v")
     version_key(version)
-    filename = f"CorosLink-{version}.AppImage"
-    expected_url = f"https://github.com/JunAkerBuilds/CorosLink/releases/download/v{version}/{filename}"
-    assets = [a for a in release["assets"] if a["name"] == filename]
-    if len(assets) != 1 or assets[0]["browser_download_url"] != expected_url:
-        raise ValueError("missing or unexpected CorosLink asset")
-    # Hash the actual release binary. No signature is claimed for this upstream.
-    digest = hashlib.sha256(fetch(expected_url)).hexdigest()
-    advertised = assets[0].get("digest")
-    if advertised and advertised != "sha256:" + digest:
-        raise ValueError("CorosLink asset digest mismatch")
-    return {"version": version, "sources": {"x86_64-linux": {
-        "url": expected_url, "hash": sri(digest)}}}
+    blocks = {}
+    for block, template in spec["assets"].items():
+        filename = template.format(version=version)
+        expected_url = f"https://github.com/{repo}/releases/download/v{version}/{filename}"
+        assets = [a for a in release["assets"] if a["name"] == filename]
+        if len(assets) != 1 or assets[0]["browser_download_url"] != expected_url:
+            raise ValueError(f"missing or unexpected {package} asset: {filename}")
+        # Hash the actual release binary. No signature is claimed for these upstreams.
+        digest = hashlib.sha256(fetch(expected_url)).hexdigest()
+        advertised = assets[0].get("digest")
+        if advertised and advertised != "sha256:" + digest:
+            raise ValueError(f"{package} asset digest mismatch: {filename}")
+        blocks[block] = {"x86_64-linux": {"url": expected_url, "hash": sri(digest)}}
+    if "sources" not in blocks:
+        raise ValueError(f"{package} pins no sources block")
+    # Keep "sources" first, as the reviewed manifests are written.
+    return {"version": version, "sources": blocks.pop("sources"), **blocks}
 
 
 COMFY_BASE = "https://download.todesktop.com/241130tqe9q3y"
@@ -198,11 +231,41 @@ def comfy_manifest(version=None):
         "url": url, "hash": sri(hashlib.sha256(data).hexdigest())}}}
 
 
+MANIFESTS = {
+    "comfyui-desktop": comfy_manifest,
+    **{name: functools.partial(deb_manifest, name)
+       for name in ("claude-desktop", "chatgpt-desktop")},
+    **{name: functools.partial(github_release_manifest, name) for name in GITHUB_RELEASES},
+}
+PACKAGES = tuple(sorted(MANIFESTS))
+
+
+# Recipes deliberately left out of the updater, each with the reason. A recipe
+# in pkgs/ belongs either here or in MANIFESTS: test_update.py fails otherwise,
+# so a new package cannot stay out of the update cycle by oversight.
+UNMANAGED = {
+    "claude-code-libsecret": "wraps the nixpkgs claude-code; follows the nixpkgs inputs",
+    "sddm-theme-hexa-retro": "built from nixpkgs assets and files in this repo; nothing upstream to pin",
+    "luciole": "upstream publishes no release; the pin is a hand-picked commit whose upstream CI is green",
+}
+
+
+def recipes():
+    """Every package recipe in this repository."""
+    return tuple(sorted(p.name for p in (ROOT / "pkgs").iterdir() if p.is_dir()))
+
+
+def pinned_packages():
+    """Every package carrying a reviewed pin, whether or not an updater handles it."""
+    return tuple(sorted(p.parent.name for p in (ROOT / "pkgs").glob("*/sources.json")))
+
+
 def normalized(manifest):
     # Ignore legacy informational fields, compare the actual pin only.
-    return {"version": manifest["version"], "sources": {
-        system: {key: source[key] for key in ("url", "hash")}
-        for system, source in manifest["sources"].items()}}
+    pinned = {block: {system: {key: entry[key] for key in ("url", "hash")}
+                      for system, entry in manifest[block].items()}
+              for block in BLOCKS if block in manifest}
+    return {"version": manifest["version"], **pinned}
 
 
 def validate_transition(old, new):
@@ -214,19 +277,23 @@ def validate_transition(old, new):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("package", choices=PACKAGES)
+    parser.add_argument("package", nargs="?", choices=PACKAGES)
+    parser.add_argument("--list", action="store_true", dest="list_packages",
+                        help="print the packages this updater handles, as JSON")
     parser.add_argument("--check", action="store_true", help="exit 1 if an update exists; do not write")
     parser.add_argument("--verify", action="store_true", help="verify the current pin against upstream")
     args = parser.parse_args()
+    # The workflows build their matrix from this, so a new package joins them
+    # without editing either one.
+    if args.list_packages:
+        print(json.dumps(list(PACKAGES)))
+        return
+    if args.package is None:
+        parser.error("a package is required")
     file = ROOT / "pkgs" / args.package / "sources.json"
     old = json.loads(file.read_text())
     version = old["version"] if args.verify else None
-    if args.package == "coroslink":
-        new = coros_manifest(version)
-    elif args.package == "comfyui-desktop":
-        new = comfy_manifest(version)
-    else:
-        new = deb_manifest(args.package, version)
+    new = MANIFESTS[args.package](version)
     validate_transition(old, new)
     if args.verify or normalized(old) == normalized(new):
         print(f"{args.package}: verified {old['version']}")

@@ -17,7 +17,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The matrix is derived from the updater itself, so a new pinned package is
+  # picked up here without editing this file. tests/test_update.py fails when a
+  # package carries a pin that the updater does not handle.
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      packages: ${{ steps.list.outputs.packages }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: List the packages to consider
+        id: list
+        run: |
+          packages="$(python3 scripts/update.py --list | jq -c '. + ["inputs"]')"
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+
   automerge:
+    needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -26,7 +44,7 @@ jobs:
       # on top of it.
       max-parallel: 1
       matrix:
-        package: [claude-desktop, chatgpt-desktop, coroslink, comfyui-desktop, inputs]
+        package: ${{ fromJSON(needs.plan.outputs.packages) }}
     permissions:
       contents: write
       pull-requests: write
