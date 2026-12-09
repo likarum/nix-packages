@@ -11,6 +11,9 @@ Rectangle {
     color: "black"
 
     property int sessionIndex: sessionModel.lastIndex
+    // itemAt() n'est pas notifiable : sans ce compteur, le libellé de session est
+    // évalué avant que le Repeater soit peuplé et reste vide.
+    property int sessionRevision: 0
     property string message: ""
 
     // Noms des sessions : sessionModel est un QAbstractItemModel, on matérialise
@@ -19,11 +22,27 @@ Rectangle {
         id: sessionNames
         model: sessionModel
         Item { property string label: model.name }
+        onItemAdded: root.sessionRevision++
+        onItemRemoved: root.sessionRevision++
     }
 
-    function sessionLabel(i) {
+    function sessionLabel(i, revision) {
         var item = sessionNames.itemAt(i);
         return item ? item.label : "";
+    }
+
+    // sessionNames.count plutôt que sessionModel.rowCount() : rowCount
+    // n'est pas invocable depuis QML sur un QAbstractItemModel.
+    function nextSession() {
+        if (sessionNames.count > 0)
+            root.sessionIndex = (root.sessionIndex + 1) % sessionNames.count;
+    }
+
+    // Le greeter peut n'avoir aucun pointeur utilisable : la session doit se
+    // choisir au clavier.
+    Shortcut {
+        sequence: "F2"
+        onActivated: root.nextSession()
     }
 
     function login() {
@@ -121,12 +140,12 @@ Rectangle {
         }
     }
 
-    // Sélecteur de session : clic pour passer à la suivante.
+    // Sélecteur de session : clic ou F2 pour passer à la suivante.
     Text {
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         anchors.margins: 24
-        text: "Session : " + root.sessionLabel(root.sessionIndex)
+        text: "Session (F2) : " + root.sessionLabel(root.sessionIndex, root.sessionRevision)
         color: "#8a8a8a"
         font.family: "monospace"
         font.pixelSize: 15
@@ -134,10 +153,7 @@ Rectangle {
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            // sessionNames.count plutôt que sessionModel.rowCount() : rowCount
-            // n'est pas invocable depuis QML sur un QAbstractItemModel.
-            onClicked: root.sessionIndex =
-                (root.sessionIndex + 1) % sessionNames.count
+            onClicked: root.nextSession()
         }
     }
 
