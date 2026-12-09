@@ -8,7 +8,7 @@ set -euo pipefail
 package="${1:?usage: pin-slug.sh PACKAGE}"
 
 # The name reaches a file path below; keep it to what a package may be called.
-if [[ ! $package =~ ^[0-9A-Za-z][0-9A-Za-z.-]*$ ]]; then
+if [[ ! $package =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ ]]; then
 	echo "refusing unexpected package name: $package" >&2
 	exit 1
 fi

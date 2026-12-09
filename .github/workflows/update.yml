@@ -31,14 +31,18 @@ jobs:
       - name: List the packages to update
         id: list
         env:
+          EVENT: ${{ github.event_name }}
           REQUESTED: ${{ inputs.package }}
         run: |
+          # Without pipefail a failing update.py would leave jq to print an
+          # empty list, and the matrix would silently run nothing.
+          set -o pipefail
           packages="$(python3 scripts/update.py --list | jq -c '. + ["inputs"]')"
-          # A typo in the manual input would otherwise match nothing and report
+          # A typo, or a cleared input, would otherwise match nothing and report
           # success without updating anything.
-          if [[ -n "$REQUESTED" && "$REQUESTED" != all ]] \
+          if [[ "$EVENT" == workflow_dispatch && "$REQUESTED" != all ]] \
             && ! jq -e --arg p "$REQUESTED" 'index($p)' <<< "$packages" > /dev/null; then
-            echo "::error::unknown package: $REQUESTED"
+            echo "::error::unknown package: '$REQUESTED' (use a name from scripts/update.py --list, or all)"
             exit 1
           fi
           echo "packages=$packages" >> "$GITHUB_OUTPUT"

@@ -119,6 +119,36 @@ class SourceValidation(unittest.TestCase):
                 with self.assertRaises(ValueError, msg=release):
                     u.github_release_manifest("fastflowlm")
 
+    def test_a_reviewed_ceiling_holds_the_pin(self):
+        # lemonade-server is pinned below the newest release on purpose
+        # (PROVENANCE.md: glibc 2.43). The updater must stop at the ceiling
+        # instead of proposing a release the recipe cannot run.
+        ceiling = u.GITHUB_RELEASES["lemonade-server"]["max_version"]
+        self.assertEqual(ceiling, "2026.44.1")
+
+        def release(version):
+            name = lambda template: template.format(version=version)
+            return {"tag_name": f"v{version}", "assets": [
+                {"name": name(template),
+                 "browser_download_url": f"https://github.com/lemonade-sdk/lemonade/releases/download/v{version}/{name(template)}"}
+                for template in u.GITHUB_RELEASES["lemonade-server"]["assets"].values()]}
+
+        base = "https://api.github.com/repos/lemonade-sdk/lemonade/releases"
+        payloads = {f"{base}/latest": json.dumps(release("2026.48.3")).encode(),
+                    f"{base}/tags/v{ceiling}": json.dumps(release(ceiling)).encode(),
+                    f"{base}/tags/v2026.48.3": json.dumps(release("2026.48.3")).encode()}
+        fetch = lambda url: payloads.get(url, b"payload")
+        with unittest.mock.patch.object(u, "fetch", fetch):
+            held = u.github_release_manifest("lemonade-server")
+            # An explicit version is still honoured, so --verify stays truthful.
+            asked = u.github_release_manifest("lemonade-server", "2026.48.3")
+        self.assertEqual(held["version"], ceiling)
+        self.assertIn(ceiling, held["sources"]["x86_64-linux"]["url"])
+        self.assertEqual(asked["version"], "2026.48.3")
+        # The ceiling is the version already pinned, so the daily run re-hashes
+        # it and validate_transition would catch a re-uploaded asset.
+        self.assertEqual(held["version"],
+                         json.loads((u.ROOT / "pkgs/lemonade-server/sources.json").read_text())["version"])
 
 if __name__ == "__main__":
     unittest.main()

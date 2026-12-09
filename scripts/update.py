@@ -36,6 +36,11 @@ GITHUB_RELEASES = {
     },
     "lemonade-server": {
         "repo": "lemonade-sdk/lemonade",
+        # A deliberate ceiling, recorded in PROVENANCE.md: 2026.45.3 and later
+        # need glibc 2.43, and NixOS 26.05 ships 2.42. The updater holds the pin
+        # here and says in its output which release is waiting, instead of
+        # proposing one that cannot run. Raise this once nixpkgs has glibc 2.43.
+        "max_version": "2026.44.1",
         "assets": {
             "sources": "lemonade-embeddable-{version}-ubuntu-x64.tar.gz",
             # The Debian release name is upstream's own asset name. A rename
@@ -180,12 +185,22 @@ def github_release_manifest(package, version=None):
     spec = GITHUB_RELEASES[package]
     repo = spec["repo"]
     base = f"https://api.github.com/repos/{repo}/releases"
+    requested = version is not None
     suffix = f"tags/v{version}" if version else "latest"
     release = json.loads(fetch(f"{base}/{suffix}"))
     if release.get("draft") or release.get("prerelease"):
         raise ValueError("refusing prerelease or draft")
     version = release["tag_name"].removeprefix("v")
     version_key(version)
+    # A package whose recipe cannot carry the newest release has a ceiling. Say
+    # which release is held back, and pin the ceiling, so the daily run stays
+    # green and the pin stops at the last version this recipe was reviewed for.
+    # An explicitly requested version is verified as asked, ceiling or not, so
+    # --verify never silently reports on a different release than the pin.
+    ceiling = None if requested else spec.get("max_version")
+    if ceiling and version_key(version) > version_key(ceiling):
+        print(f"{package}: holding at {ceiling}; {version} is newer than the reviewed ceiling")
+        return github_release_manifest(package, ceiling)
     blocks = {}
     for block, template in spec["assets"].items():
         filename = template.format(version=version)

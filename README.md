@@ -139,6 +139,10 @@ des modèles, serveur sans modèle). `flm validate`, le chargement d'un modèle 
 l'inférence ne sont validés que sur une machine équipée ; un build vert ne les
 garantit pas. La mise à jour automatique les couvre : chaque version ouvre sa PR
 et passe par le délai de 7 jours comme les autres paquets, sans essai sur NPU.
+`lemonade-server` est plafonné à la 2026.44.1 (`max_version` dans
+`scripts/update.py`) : les releases suivantes exigent glibc 2.43, absente de
+NixOS 26.05. L'updater tient le pin et dit dans sa sortie quelle release attend ;
+à relever quand nixpkgs fournira glibc 2.43.
 
 ## Comfy Desktop (`comfyui-desktop`)
 
@@ -165,6 +169,9 @@ jour in situ échoue sans dommage. La version suit le dépôt, via `scripts/upda
   ne rien mettre à jour en silence.
 - La matrice des deux workflows vient de `scripts/update.py --list` : un paquet
   ajouté à l'updater y entre sans toucher aux workflows.
+- Un paquet dont la recette ne peut pas porter la dernière release a un plafond
+  (`max_version`) : l'updater s'y arrête et signale la release retenue, au lieu
+  de proposer une version qui ne tourne pas. Aujourd'hui : `lemonade-server`.
 - Couverture vérifiée par les tests : toute recette de `pkgs/` doit être gérée par
   l'updater, ou figurer dans `UNMANAGED` (`scripts/update.py`) avec sa raison.
   Sinon `tests/test_update.py` échoue, et le build avec. Un nouveau paquet ne peut

@@ -31,6 +31,9 @@ jobs:
       - name: List the packages to consider
         id: list
         run: |
+          # Without pipefail a failing update.py would leave jq to print an
+          # empty list, and no cooled-down pull request would ever be merged.
+          set -o pipefail
           packages="$(python3 scripts/update.py --list | jq -c '. + ["inputs"]')"
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
 
