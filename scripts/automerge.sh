@@ -15,13 +15,23 @@ package="${1:?usage: automerge.sh PACKAGE}"
 cooldown_days="${COOLDOWN_DAYS:?COOLDOWN_DAYS is required}"
 dry_run="${DRY_RUN:-false}"
 
+# The name reaches a file path and a branch prefix below; keep it to what a
+# package may be called.
+if [[ ! $package =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ ]]; then
+	echo "refusing unexpected package name: $package" >&2
+	exit 1
+fi
+
 # The one generated file the updater is allowed to change for this package.
+# Any package carrying a pin qualifies, so a new recipe needs no edit here.
 case "$package" in
 inputs) pinned=flake.lock ;;
-claude-desktop | chatgpt-desktop | coroslink | comfyui-desktop) pinned="pkgs/$package/sources.json" ;;
 *)
-	echo "unknown package: $package" >&2
-	exit 1
+	pinned="pkgs/$package/sources.json"
+	if [[ ! -f $pinned ]]; then
+		echo "no pinned package named $package" >&2
+		exit 1
+	fi
 	;;
 esac
 

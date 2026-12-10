@@ -1,5 +1,6 @@
 import hashlib
 import importlib.util
+import json
 import os
 from pathlib import Path
 import unittest
@@ -56,6 +57,98 @@ class SourceValidation(unittest.TestCase):
         with self.assertRaises(ValueError):
             u.make_request("http://api.github.com/x")
 
+    def test_every_recipe_is_updated_or_deliberately_not(self):
+        # A new recipe must be wired into MANIFESTS, or listed in UNMANAGED with
+        # a reason. Otherwise it stays out of the update, cooldown and
+        # auto-merge machinery without anyone noticing: the workflows build
+        # their matrices from --list, so this is the one place that can tell.
+        self.assertEqual(set(u.pinned_packages()), set(u.PACKAGES))
+        self.assertEqual(set(u.recipes()) - set(u.PACKAGES), set(u.UNMANAGED))
+        self.assertTrue(all(u.UNMANAGED.values()), "an unmanaged package needs a reason")
+
+    def test_github_release_manifest_pins_the_named_assets_only(self):
+        release = {
+            "tag_name": "v2.0.0",
+            "assets": [
+                {"name": "lemonade-embeddable-2.0.0-ubuntu-x64.tar.gz",
+                 "browser_download_url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2.0.0/lemonade-embeddable-2.0.0-ubuntu-x64.tar.gz"},
+                {"name": "lemonade-server_2.0.0-debian13_amd64.deb",
+                 "browser_download_url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2.0.0/lemonade-server_2.0.0-debian13_amd64.deb",
+                 "digest": "sha256:" + hashlib.sha256(b"deb").hexdigest()},
+                {"name": "lemonade-server_2.0.0-windows.exe",
+                 "browser_download_url": "https://github.com/lemonade-sdk/lemonade/releases/download/v2.0.0/lemonade-server_2.0.0-windows.exe"},
+            ],
+        }
+        payloads = {
+            "https://api.github.com/repos/lemonade-sdk/lemonade/releases/latest": json.dumps(release).encode(),
+            "https://github.com/lemonade-sdk/lemonade/releases/download/v2.0.0/lemonade-embeddable-2.0.0-ubuntu-x64.tar.gz": b"tar",
+            "https://github.com/lemonade-sdk/lemonade/releases/download/v2.0.0/lemonade-server_2.0.0-debian13_amd64.deb": b"deb",
+        }
+        with unittest.mock.patch.object(u, "fetch", lambda url: payloads[url]):
+            manifest = u.github_release_manifest("lemonade-server")
+        self.assertEqual(manifest["version"], "2.0.0")
+        # Both blocks pinned, the Windows asset ignored, and "sources" first.
+        self.assertEqual(list(manifest), ["version", "sources", "resources"])
+        self.assertEqual(manifest["sources"]["x86_64-linux"]["hash"], u.sri(hashlib.sha256(b"tar").hexdigest()))
+        self.assertEqual(manifest["resources"]["x86_64-linux"]["url"],
+                         release["assets"][1]["browser_download_url"])
+
+    def test_github_release_manifest_refuses_a_bad_release(self):
+        base = {"tag_name": "v2.0.0", "assets": [
+            {"name": "fastflowlm_2.0.0_linux.tar.gz",
+             "browser_download_url": "https://github.com/ROCm/FastFlowLM/releases/download/v2.0.0/fastflowlm_2.0.0_linux.tar.gz"}]}
+        asset_url = base["assets"][0]["browser_download_url"]
+        cases = [
+            # A prerelease is never pinned automatically.
+            dict(base, prerelease=True),
+            # A renamed asset fails loudly instead of pinning another file.
+            {"tag_name": "v2.0.0", "assets": [dict(base["assets"][0], name="fastflowlm_2.0.0_linux.tgz")]},
+            # An asset served from somewhere other than this release.
+            {"tag_name": "v2.0.0", "assets": [dict(base["assets"][0], browser_download_url="https://evil.test/x")]},
+            # An upstream digest that disagrees with the bytes we hashed.
+            {"tag_name": "v2.0.0", "assets": [dict(base["assets"][0], digest="sha256:" + "a" * 64)]},
+            # A version shape the pin and the branch name cannot carry.
+            {"tag_name": "v2.0", "assets": [{"name": "fastflowlm_2.0_linux.tar.gz",
+                                             "browser_download_url": "https://github.com/ROCm/FastFlowLM/releases/download/v2.0/fastflowlm_2.0_linux.tar.gz"}]},
+        ]
+        for release in cases:
+            payloads = {"https://api.github.com/repos/ROCm/FastFlowLM/releases/latest": json.dumps(release).encode(),
+                        asset_url: b"tar",
+                        "https://github.com/ROCm/FastFlowLM/releases/download/v2.0/fastflowlm_2.0_linux.tar.gz": b"tar"}
+            with unittest.mock.patch.object(u, "fetch", lambda url: payloads[url]):
+                with self.assertRaises(ValueError, msg=release):
+                    u.github_release_manifest("fastflowlm")
+
+    def test_a_reviewed_ceiling_holds_the_pin(self):
+        # lemonade-server is pinned below the newest release on purpose
+        # (PROVENANCE.md: glibc 2.43). The updater must stop at the ceiling
+        # instead of proposing a release the recipe cannot run.
+        ceiling = u.GITHUB_RELEASES["lemonade-server"]["max_version"]
+        self.assertEqual(ceiling, "2026.44.1")
+
+        def release(version):
+            name = lambda template: template.format(version=version)
+            return {"tag_name": f"v{version}", "assets": [
+                {"name": name(template),
+                 "browser_download_url": f"https://github.com/lemonade-sdk/lemonade/releases/download/v{version}/{name(template)}"}
+                for template in u.GITHUB_RELEASES["lemonade-server"]["assets"].values()]}
+
+        base = "https://api.github.com/repos/lemonade-sdk/lemonade/releases"
+        payloads = {f"{base}/latest": json.dumps(release("2026.48.3")).encode(),
+                    f"{base}/tags/v{ceiling}": json.dumps(release(ceiling)).encode(),
+                    f"{base}/tags/v2026.48.3": json.dumps(release("2026.48.3")).encode()}
+        fetch = lambda url: payloads.get(url, b"payload")
+        with unittest.mock.patch.object(u, "fetch", fetch):
+            held = u.github_release_manifest("lemonade-server")
+            # An explicit version is still honoured, so --verify stays truthful.
+            asked = u.github_release_manifest("lemonade-server", "2026.48.3")
+        self.assertEqual(held["version"], ceiling)
+        self.assertIn(ceiling, held["sources"]["x86_64-linux"]["url"])
+        self.assertEqual(asked["version"], "2026.48.3")
+        # The ceiling is the version already pinned, so the daily run re-hashes
+        # it and validate_transition would catch a re-uploaded asset.
+        self.assertEqual(held["version"],
+                         json.loads((u.ROOT / "pkgs/lemonade-server/sources.json").read_text())["version"])
 
 if __name__ == "__main__":
     unittest.main()

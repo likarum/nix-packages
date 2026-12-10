@@ -5,10 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       package:
-        description: Package to update (inputs updates both nixpkgs pins)
-        type: choice
+        description: Package to update, or all (inputs updates both nixpkgs pins)
+        type: string
         default: all
-        options: [all, claude-desktop, chatgpt-desktop, coroslink, comfyui-desktop, inputs]
 
 permissions:
   contents: read
@@ -18,14 +17,45 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The matrix is derived from the updater itself, so a new pinned package is
+  # picked up here without editing this file. tests/test_update.py fails when a
+  # package carries a pin that the updater does not handle.
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      packages: ${{ steps.list.outputs.packages }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: List the packages to update
+        id: list
+        env:
+          EVENT: ${{ github.event_name }}
+          REQUESTED: ${{ inputs.package }}
+        run: |
+          # Without pipefail a failing update.py would leave jq to print an
+          # empty list, and the matrix would silently run nothing.
+          set -o pipefail
+          packages="$(python3 scripts/update.py --list | jq -c '. + ["inputs"]')"
+          # A typo, or a cleared input, would otherwise match nothing and report
+          # success without updating anything.
+          if [[ "$EVENT" == workflow_dispatch && "$REQUESTED" != all ]] \
+            && ! jq -e --arg p "$REQUESTED" 'index($p)' <<< "$packages" > /dev/null; then
+            echo "::error::unknown package: '$REQUESTED' (use a name from scripts/update.py --list, or all)"
+            exit 1
+          fi
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+
   update:
+    needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        package: [claude-desktop, chatgpt-desktop, coroslink, comfyui-desktop, inputs]
+        package: ${{ fromJSON(needs.plan.outputs.packages) }}
     permissions:
       contents: write
       pull-requests: write
