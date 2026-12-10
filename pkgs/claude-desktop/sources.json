@@ -1,13 +1,13 @@
 {
-  "version": "6.28899.6",
+  "version": "18.57950.2",
   "sources": {
     "x86_64-linux": {
-      "url": "https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_6.28899.6_amd64.deb",
-      "hash": "sha256-fjgWAdhlcBSWQ9Uum4nCZXWrEvp4iqQf/dTMpbBjjPg="
+      "url": "https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_18.57950.2_amd64.deb",
+      "hash": "sha256-3kJgefRGIEh9FZs2jTEp69a9iNl1bvnc60EEiW27uPQ="
     },
     "aarch64-linux": {
-      "url": "https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_6.28899.6_arm64.deb",
-      "hash": "sha256-I5wg0hhFbKzGVtSDgv1ZEWMlrGeapOR2N3rxRWrIVxU="
+      "url": "https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_18.57950.2_arm64.deb",
+      "hash": "sha256-MeNoLxyaXsLrjymcDqLDZ4fHUi8QZ5oNf441SrtOIV8="
     }
   }
 }
