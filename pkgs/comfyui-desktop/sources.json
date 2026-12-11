@@ -1,9 +1,9 @@
 {
-  "version": "1.2.3",
+  "version": "1.2.5",
   "sources": {
     "x86_64-linux": {
-      "url": "https://download.todesktop.com/241130tqe9q3y/comfyui-desktop-2-1.2.3-build-261201obhz5ydeo-x86_64.AppImage",
-      "hash": "sha256-ZhQKMIBpC+DDQNuLKwM0L75dElThw7dgCyh+tz9bo/U="
+      "url": "https://download.todesktop.com/241130tqe9q3y/comfyui-desktop-2-1.2.5-build-2612089j3jd34zh-x86_64.AppImage",
+      "hash": "sha256-Zqc4zz7kH/DIrjlgAoOGO9Abb9/X/5/QChw6PlKKZVQ="
     }
   }
 }
