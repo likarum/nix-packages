@@ -1,6 +1,6 @@
 # nix-packages
 
-Recettes personnelles de likarum. Un flake, neuf paquets, mises à jour proposées
+Recettes personnelles de likarum. Un flake, dix paquets, mises à jour proposées
 par GitHub Actions. Aucun déploiement, service persistant, cache tiers ou secret
 n'est ajouté par ce flake.
 
@@ -17,6 +17,7 @@ n'est ajouté par ce flake.
 | `fastflowlm` | Archive portable officielle FastFlowLM (commande `flm`), avec XRT 2.25 et le greffon `amdxdna` embarqués ; **non libre** |
 | `lemonade-server` | Binaires officiels `lemond` et `lemonade` (API compatible OpenAI, port 13305) ; `flm` dans leur `PATH` |
 | `luciole` | Gestionnaire de fichiers Wayland de Noctalia, compilé depuis un commit de `main` (aucune release amont) ; GCC 16, wayland-protocols 1.50 ; **épinglé à la main**, hors mises à jour automatiques |
+| `remotemac` | Client Linux du Partage d'écran macOS (vidéo HEVC, son, HDR, presse-papiers, fichiers), compilé depuis un commit de `main` de `lucid-fabrics/remotemac` (aucune release amont) ; GTK 4 et libadwaita ; **épinglé à la main**, hors mises à jour automatiques |
 
 Les sorties exposées et la CI ciblent **x86_64-linux**. Les manifests Debian
 conservent aussi les hashes arm64, sans prétendre valider cette architecture.
@@ -144,6 +145,35 @@ et passe par le délai de 7 jours comme les autres paquets, sans essai sur NPU.
 NixOS 26.05. L'updater tient le pin et dit dans sa sortie quelle release attend ;
 à relever quand nixpkgs fournira glibc 2.43.
 
+## Remote Mac (`remotemac`)
+
+Client du serveur Partage d'écran intégré à macOS, binaire `remotemac`. Rien à
+installer sur le Mac, sauf l'utilitaire souris optionnel de l'amont, que ce
+dépôt n'empaquette pas.
+
+```bash
+nix run github:likarum/nix-packages#remotemac
+nix run github:likarum/nix-packages#remotemac -- -no-grab
+```
+
+À savoir côté hôte et côté Mac :
+
+- le décodage HEVC matériel passe par VA-API (`hardware.graphics.enable`) ; sans
+  lui, le décodage se fait en logiciel ;
+- « Remember this Mac » range le mot de passe du compte macOS dans le Secret
+  Service (`services.gnome.gnome-keyring.enable` ou KWallet) : tout programme de
+  la session peut le relire ;
+- tant que la fenêtre contrôle le Mac, elle retient les raccourcis du
+  compositeur (Hyprland compris) : `Ctrl+Alt+Shift+F` pour le plein écran,
+  `Ctrl+Alt+Shift+M` pour changer de mode, ou `-no-grab` au lancement ;
+- un refus « account name or password was not accepted » avec le bon mot de
+  passe vient d'un Mac en Gestion à distance où le compte n'a pas de droits :
+  les lui donner, ou revenir au Partage d'écran simple.
+
+Limites : le build lance les tests de l'amont et un démarrage sans affichage.
+La connexion à un Mac, la vidéo, le son et le trousseau ne sont validés que par
+un essai interactif.
+
 ## Comfy Desktop (`comfyui-desktop`)
 
 AppImage officielle (ToDesktop), binaire `comfyui-desktop`. Au premier lancement,
@@ -177,8 +207,8 @@ jour in situ échoue sans dommage. La version suit le dépôt, via `scripts/upda
   Sinon `tests/test_update.py` échoue, et le build avec. Un nouveau paquet ne peut
   donc pas rester hors du cycle de mise à jour par oubli. Aujourd'hui hors
   updater : `claude-code-libsecret` et `sddm-theme-hexa-retro` (suivent les inputs
-  nixpkgs) et `luciole` (l'amont ne publie aucune release ; le pin est un commit
-  choisi à la main, CI amont verte).
+  nixpkgs) `luciole` et `remotemac` (l'amont ne publie aucune release ; le pin est un
+  commit choisi à la main, CI amont verte).
 - Une PR par version : la branche est `updates/<paquet>/<version>` (pour les
   inputs, les deux revs de lock abrégées). Une nouvelle version ouvre donc sa
   propre PR au lieu de réécrire celle de la précédente.

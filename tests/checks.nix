@@ -1,9 +1,9 @@
 { pkgs }:
 let
-  inherit (pkgs) lib chatgpt-desktop claude-desktop coroslink comfyui-desktop claude-code-libsecret sddm-theme-hexa-retro fastflowlm lemonade-server luciole;
+  inherit (pkgs) lib chatgpt-desktop claude-desktop coroslink comfyui-desktop claude-code-libsecret sddm-theme-hexa-retro fastflowlm lemonade-server luciole remotemac;
 in {
   inherit chatgpt-desktop claude-desktop coroslink comfyui-desktop claude-code-libsecret sddm-theme-hexa-retro
-    fastflowlm lemonade-server luciole;
+    fastflowlm lemonade-server luciole remotemac;
 
   update-validation = pkgs.runCommand "update-validation" { nativeBuildInputs = [ pkgs.python3 ]; } ''
     export PYTHONDONTWRITEBYTECODE=1
@@ -110,6 +110,21 @@ in {
     done
     kill $pid || true
     grep -q '"status":"ok"' health.json || { cat lemond.log; exit 1; }
+    touch $out
+  '';
+  # Sans affichage, ni trousseau, ni réseau : les bibliothèques se résolvent, les
+  # options sont lues et la liste des Mac enregistrés (vide) s'affiche.
+  remotemac-smoke = pkgs.runCommand "remotemac-smoke" { nativeBuildInputs = [ pkgs.glibc.bin ]; } ''
+    export HOME=$TMPDIR
+    if ldd ${remotemac}/bin/.remotemac-wrapped | grep -q 'not found'; then
+      ldd ${remotemac}/bin/.remotemac-wrapped; exit 1
+    fi
+    ${remotemac}/bin/remotemac -list > list.txt
+    test ! -s list.txt
+    ${remotemac}/bin/remotemac -h > help.txt 2>&1 || true
+    grep -q 'usage: remotemac' help.txt
+    test -s ${remotemac}/share/applications/com.lucidfabrics.RemoteMac.desktop
+    test -s ${remotemac}/share/icons/hicolor/scalable/apps/com.lucidfabrics.RemoteMac.svg
     touch $out
   '';
 }
