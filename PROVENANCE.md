@@ -72,6 +72,22 @@
   mise à jour automatique : l'amont n'a pas de release, et fusionner un `main`
   non relu après un délai ne serait pas une relecture. Monter `rev`, `version`
   et `hash` à la main.
+- `pkgs/remotemac/package.nix` : recette originale, MIT. Source :
+  https://github.com/lucid-fabrics/remotemac (GPL-3.0-or-later), commit
+  `b738dbb19562c70722a5aa9eaeef22c0ca61e9a0` de `main`, CI amont verte (app
+  Linux, cœur de protocole, utilitaire Mac). Ce dépôt est un fork de
+  https://github.com/nekohasekai/open-screen-sharing, dont il garde le chemin de
+  module Go ; seul `cmd/remotemac` est compilé, pas les apps Apple ni
+  `machelper/`. Dépendances : `go.sum` de l'amont, figé par `vendorHash`. Les
+  fichiers d'installation (desktop, metainfo, icônes) suivent la cible
+  `install-linux` du Makefile amont. Revue du 2026-12-18 à ce commit, bornée à
+  la recherche de porte dérobée et d'exfiltration : rien trouvé dans le client
+  Linux, l'utilitaire Mac ni les modifications du fork ; `go mod verify` passe.
+  Le commit contient un exécutable Mach-O arm64 versionné par erreur
+  (`cmd/remotemac/sharelinux`), que rien ne compile ni n'installe ; retrait
+  proposé à l'amont (lucid-fabrics/remotemac#1). Aucune mise à jour
+  automatique : l'amont n'a pas de release. Monter `rev`, `version`, `hash` et
+  `vendorHash` à la main, après relecture du diff amont.
 - Étudié sans reprise de code : https://github.com/noamsto/nix-amd-ai (MIT,
   commit `e11eddc66283c8b99a29b2ecfc719d6e7e50f791`), qui compile XRT, le greffon,
   FastFlowLM et Lemonade depuis les sources. Aucune recette n'en a été copiée,

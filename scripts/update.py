@@ -262,6 +262,7 @@ UNMANAGED = {
     "claude-code-libsecret": "wraps the nixpkgs claude-code; follows the nixpkgs inputs",
     "sddm-theme-hexa-retro": "built from nixpkgs assets and files in this repo; nothing upstream to pin",
     "luciole": "upstream publishes no release; the pin is a hand-picked commit whose upstream CI is green",
+    "remotemac": "upstream publishes no release; the pin is a hand-picked commit, audited, whose upstream CI is green",
 }
 
 
