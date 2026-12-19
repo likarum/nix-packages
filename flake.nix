@@ -47,7 +47,11 @@
       }) [ "claude-desktop" "chatgpt-desktop" "coroslink" "comfyui-desktop" "claude-code-libsecret" "fastflowlm" "lemonade-server" "luciole" "remotemac" ]);
       checks.${system} = import ./tests/checks.nix { inherit pkgs; };
       devShells.${system}.default = pkgs.mkShell {
-        packages = with pkgs; [ python3 curl gnupg dpkg jq git shellcheck actionlint nixfmt ];
+        packages = with pkgs; [
+          python3 curl gnupg dpkg jq git shellcheck actionlint nixfmt
+          # scripts/artifact-report.py: unpack AppImages, read ELF headers.
+          squashfsTools binutils
+        ];
       };
       formatter.${system} = pkgs.nixfmt;
     };

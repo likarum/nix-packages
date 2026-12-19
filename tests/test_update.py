@@ -66,6 +66,22 @@ class SourceValidation(unittest.TestCase):
         self.assertEqual(set(u.recipes()) - set(u.PACKAGES), set(u.UNMANAGED))
         self.assertTrue(all(u.UNMANAGED.values()), "an unmanaged package needs a reason")
 
+    def test_every_pin_is_classified_by_how_it_is_verified(self):
+        # scripts/automerge.sh reads this to decide whether a green build is
+        # enough, and the Review workflow builds its list from it. A package
+        # added without a trust level would otherwise be merged automatically
+        # with nothing having looked at its artifact.
+        self.assertEqual(set(u.TRUST) - {"inputs"}, set(u.PACKAGES))
+        self.assertIn("inputs", u.TRUST, "the flake.lock bump needs a level too")
+        self.assertTrue(set(u.TRUST.values()) <= set(u.TRUST_LEVELS))
+        self.assertIn(u.REVIEWED_LEVEL, u.TRUST_LEVELS)
+        # The level automerge.sh falls back to must be the one it gates on, so
+        # an unclassified package fails closed.
+        self.assertEqual(u.REVIEWED_LEVEL, "unsigned")
+        # chatgpt-desktop is the only pin whose index signature is checked here.
+        self.assertEqual([p for p, level in u.TRUST.items() if level == "signed"],
+                         ["chatgpt-desktop"])
+
     def test_github_release_manifest_pins_the_named_assets_only(self):
         release = {
             "tag_name": "v2.0.0",

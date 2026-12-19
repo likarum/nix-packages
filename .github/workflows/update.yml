@@ -156,6 +156,9 @@ jobs:
             **The Auto-merge workflow merges this 7 days after it was opened**,
             after replaying the pin on top of `main` and building it again. A
             newer release does not touch this pull request: it opens its own.
+            A pin from a source nothing vouches for (`scripts/update.py --trust`,
+            level `unsigned`) is merged only if the Review workflow also approved
+            these exact bytes; without that verdict it stays open.
 
             To stop that, add the `hold` label, or close this pull request —
             a closed release is never proposed again.

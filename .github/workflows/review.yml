@@ -1,0 +1,224 @@
+name: Review
+# Agent review of the pins whose only guarantee is the host that served them
+# (scripts/update.py --trust, level "unsigned"). Auto-merge refuses to merge
+# those without a verdict from this workflow for the exact pin it is merging.
+#
+# The agent reads untrusted upstream data: release notes, strings taken from a
+# downloaded binary. So it runs with no repository write access, no GitHub
+# token, and no tools at all — it reads a report, it answers JSON. Posting the
+# verdict is a separate job, and the marker Auto-merge trusts is written by
+# scripts/review-verdict.py from the bytes of the pin, never by the agent.
+on:
+  # Pull requests opened with GITHUB_TOKEN do not trigger pull_request, so this
+  # follows the Update run instead, and sweeps again before Auto-merge.
+  workflow_run:
+    workflows: [Update]
+    types: [completed]
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: review
+  cancel-in-progress: false
+
+env:
+  # Pinned like everything else here; raise it deliberately.
+  CLAUDE_CODE_VERSION: 2.1.352
+  REVIEW_MODEL: claude-opus-5
+
+jobs:
+  # Which open update pull requests still need a verdict. A pull request whose
+  # pin already carries one is skipped, so a replay on top of main, or a second
+  # run of this workflow, costs nothing.
+  plan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pulls: ${{ steps.list.outputs.pulls }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: List the pins awaiting review
+        id: list
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          pulls='[]'
+          for package in $(python3 scripts/update.py --trust \
+            | jq -r 'to_entries[] | select(.value == "unsigned") | .key'); do
+            while IFS=$'\t' read -r number branch; do
+              [[ -n "$number" ]] || continue
+              pin="pkgs/$package/sources.json"
+              # The file as the pull request has it; its bytes are the identity
+              # of the pin, and what the verdict is bound to.
+              if ! gh api "repos/$GH_REPO/contents/$pin?ref=$branch" --jq .content \
+                | base64 -d > pin.json 2> /dev/null; then
+                echo "::warning::$branch has no $pin; skipped"
+                continue
+              fi
+              digest="$(sha256sum pin.json | cut -d' ' -f1)"
+              # A pull request touching anything but its own pin is left alone:
+              # it gets no verdict, so Auto-merge will not merge it either.
+              touched="$(gh api "repos/$GH_REPO/pulls/$number/files" --jq '[.[].filename] | join(",")')"
+              if [[ "$touched" != "$pin" ]]; then
+                echo "::warning::#$number touches '$touched', not '$pin' alone; not reviewed"
+                continue
+              fi
+              if gh api "repos/$GH_REPO/issues/$number/comments" --paginate \
+                --jq '.[] | select(.user.login == "github-actions[bot]") | .body' \
+                | grep -qF "agent-review package=$package pin=$digest"; then
+                echo "#$number already has a verdict for pin ${digest:0:16}"
+                continue
+              fi
+              pulls="$(jq -c --argjson n "$number" --arg p "$package" --arg b "$branch" \
+                '. + [{number: $n, package: $p, branch: $b}]' <<< "$pulls")"
+            done < <(gh pr list --state open --base main --limit 100 \
+              --json number,headRefName,author,isDraft,labels \
+              --jq "[ .[]
+                      | select(.author.is_bot and .isDraft == false)
+                      | select(.headRefName | startswith(\"updates/$package/\"))
+                      | select([.labels[].name] | index(\"hold\") == null)
+                    ] | .[] | [.number, .headRefName] | @tsv")
+          done
+          echo "pulls=$pulls" >> "$GITHUB_OUTPUT"
+          jq -r 'length as $n | "\($n) pull request(s) to review"' <<< "$pulls"
+
+  review:
+    needs: plan
+    if: needs.plan.outputs.pulls != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # No write access anywhere, and deliberately no pull-requests scope: the
+    # job that reads untrusted upstream bytes cannot touch the pull request.
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        pull: ${{ fromJSON(needs.plan.outputs.pulls) }}
+    steps:
+      # The scripts and the prompt come from main, never from the pull request.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # Node comes with the runner image; the report needs unsquashfs for the
+      # AppImages, and dpkg-deb, readelf and python3 are already there.
+      - name: Install the tools the report needs
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends squashfs-tools
+      - name: Take the proposed pin, and only it
+        env:
+          PACKAGE: ${{ matrix.pull.package }}
+          BRANCH: ${{ matrix.pull.branch }}
+        run: |
+          cp "pkgs/$PACKAGE/sources.json" old-pin.json
+          git fetch --no-tags --depth 1 origin "+refs/heads/$BRANCH:refs/remotes/origin/pr"
+          git show "refs/remotes/origin/pr:pkgs/$PACKAGE/sources.json" > new-pin.json
+          jq -e . new-pin.json > /dev/null
+      - name: Describe what the artifact changes
+        env:
+          PACKAGE: ${{ matrix.pull.package }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/artifact-report.py "$PACKAGE" \
+            --old old-pin.json --new new-pin.json \
+            --workdir "$RUNNER_TEMP/artifacts" --out report.md
+      - name: Ask the agent
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
+        run: |
+          npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          {
+            cat scripts/review-prompt.md
+            printf '\n\n<artifact-report>\n'
+            # Capped: a release that produced a huge report gets a truncated
+            # one, and the prompt tells the agent to distrust a thin report.
+            head -c 400000 report.md
+            printf '\n</artifact-report>\n'
+          } > prompt.txt
+          # No tools, no MCP, one turn: it reads the report and answers.
+          claude -p --model "$REVIEW_MODEL" --output-format json --max-turns 1 \
+            --strict-mcp-config --mcp-config '{}' \
+            --disallowed-tools Bash,Read,Write,Edit,Glob,Grep,WebFetch,WebSearch,Task,NotebookEdit,TodoWrite \
+            < prompt.txt > answer.json
+      - name: Validate the verdict
+        if: always()
+        env:
+          PACKAGE: ${{ matrix.pull.package }}
+          NUMBER: ${{ matrix.pull.number }}
+        run: |
+          # No answer at all (API failure, timeout, cancelled step) must still
+          # produce a hold: silence is never an approval.
+          [[ -f answer.json ]] || echo '' > answer.json
+          [[ -f report.md ]] || : > report.md
+          python3 scripts/review-verdict.py "$PACKAGE" \
+            --pin new-pin.json --answer answer.json \
+            --out "verdict.json" --comment-out "comment.md" \
+            --report-bytes "$(stat -c %s report.md)"
+          mkdir -p out
+          cp verdict.json comment.md out/
+          echo "$NUMBER" > out/number
+      # The two artifact actions below are the only references here not pinned
+      # to a commit; pin them once their SHA has been checked.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verdict-${{ matrix.pull.number }}
+          path: out/
+          retention-days: 30
+
+  # The only job that can touch a pull request. It reads validated JSON, never
+  # the agent's raw answer, and runs even when a review job failed, so a failed
+  # review is recorded as a hold instead of leaving the pin unreviewed.
+  publish:
+    needs: [plan, review]
+    if: always() && needs.plan.outputs.pulls != '[]'
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: verdict-*
+          path: verdicts
+      - name: Post the verdicts
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          shopt -s nullglob
+          # The labels have to exist before they can be applied.
+          gh label create agent-approved --color 0e8a16 \
+            --description 'Revue agent : artefact relu, rien de suspect' 2> /dev/null || true
+          gh label create agent-held --color b60205 \
+            --description 'Revue agent : à regarder avant fusion' 2> /dev/null || true
+          if [[ ! -d verdicts ]]; then
+            echo "::warning::no verdict was produced; the pins stay unreviewed and unmerged"
+            exit 0
+          fi
+          for dir in verdicts/verdict-*; do
+            number="$(cat "$dir/number")"
+            [[ "$number" =~ ^[0-9]+$ ]] || { echo "::error::bad verdict directory $dir"; exit 1; }
+            verdict="$(jq -r .verdict "$dir/verdict.json")"
+            gh pr comment "$number" --body-file "$dir/comment.md"
+            # A label a person can see at a glance; the merge gate itself reads
+            # the marker in the comment, not the label.
+            if [[ "$verdict" == approve ]]; then
+              gh pr edit "$number" --add-label agent-approved --remove-label agent-held
+            else
+              gh pr edit "$number" --add-label agent-held --remove-label agent-approved
+            fi
+            echo "#$number: $verdict"
+          done

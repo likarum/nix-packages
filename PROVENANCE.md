@@ -93,5 +93,17 @@
   FastFlowLM et Lemonade depuis les sources. Aucune recette n'en a été copiée,
   donc aucun texte de licence supplémentaire n'est joint.
 
+- Revue agent des sources non signées (`.github/workflows/review.yml`,
+  `scripts/artifact-report.py`, `scripts/review-prompt.md`,
+  `scripts/review-verdict.py`) : travail original de ce dépôt. Le modèle est
+  interrogé par le CLI `@anthropic-ai/claude-code` d'Anthropic (Apache-2.0, non
+  redistribué ici : installé depuis npm à une version figée dans le workflow,
+  dans le conteneur de CI, jamais dans un paquet). Le rapport relu est produit
+  localement à partir des artefacts épinglés, dont les octets sont revérifiés
+  contre les hashes avant d'être dépaquetés ; rien n'en est exécuté et rien n'en
+  entre dans un build. Ce que la revue ne prouve pas est écrit dans le README et
+  répété dans chaque commentaire posté.
+
 Aucune configuration réseau, clé privée, donnée utilisateur ou secret du dépôt
-NixOS n'est inclus dans ce dépôt de paquets.
+NixOS n'est inclus dans ce dépôt de paquets. Le seul secret de dépôt est
+`ANTHROPIC_API_KEY`, lu par le workflow Review et par lui seul.

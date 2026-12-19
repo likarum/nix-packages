@@ -1,8 +1,10 @@
 # nix-packages
 
 Recettes personnelles de likarum. Un flake, dix paquets, mises à jour proposées
-par GitHub Actions. Aucun déploiement, service persistant, cache tiers ou secret
-n'est ajouté par ce flake.
+par GitHub Actions. Aucun déploiement, service persistant ni cache tiers n'est
+ajouté par ce flake. Un seul secret de dépôt existe, `ANTHROPIC_API_KEY`, utilisé
+par le workflow Review (voir « Revue agent des sources non signées ») ; aucun
+secret n'entre dans un paquet ni dans une configuration.
 
 ## Paquets
 
@@ -233,14 +235,68 @@ créées avec `GITHUB_TOKEN` ne déclenchent pas le workflow Check.
 
 Ne sont jamais fusionnées automatiquement : un brouillon, une PR portant le
 label `hold`, une PR ouverte par un humain ou hors de `updates/<paquet>/`, une
-PR qui modifie autre chose que son fichier de pin, et une PR dont le build
-échoue — elle reçoit un commentaire, reste ouverte, et le run passe au rouge.
+PR qui modifie autre chose que son fichier de pin, une PR dont le build échoue —
+elle reçoit un commentaire, reste ouverte, et le run passe au rouge — et une PR
+de source non signée sans verdict d'approbation de la revue agent.
 
 Fermer une PR de mise à jour refuse cette version définitivement : l'updater ne
 repropose jamais une version déjà fermée.
 
 Essai à blanc, sans rien fusionner : Actions → Auto-merge → Run workflow, avec
 `dry_run`.
+
+### Revue agent des sources non signées
+
+`scripts/update.py --trust` classe chaque pin selon ce qui garantit l'artefact :
+
+| Niveau | Paquets | Ce qui garantit le hash |
+|---|---|---|
+| `signed` | `chatgpt-desktop` | index InRelease vérifié ici avec la clé relue du dépôt |
+| `vendor-https` | `claude-desktop` | index HTTPS de l'éditeur, non signé |
+| `nixpkgs` | `inputs` | une révision nixpkgs, relue par l'arbre nixpkgs |
+| `unsigned` | `comfyui-desktop`, `coroslink`, `fastflowlm`, `lemonade-server` | rien d'autre que l'hôte qui a servi le fichier |
+
+Pour le niveau `unsigned`, le délai de 7 jours et un build vert ne suffisent pas
+à la fusion : le workflow Review doit avoir approuvé **ces octets-là**.
+
+Son déroulé, après chaque run Update et à 06:23 UTC :
+
+1. `scripts/artifact-report.py` télécharge l'artefact proposé et celui épinglé
+   sur `main`, vérifie que les octets correspondent aux hashes, les dépaquette
+   sans jamais rien exécuter, et écrit un rapport : fichiers ajoutés et retirés,
+   bits exécutables, bibliothèques nouvellement liées, hôtes apparaissant dans
+   les octets, scripts ajoutés ou modifiés, notes de release et commits amont.
+2. Un agent (Claude Code en `-p`, sans aucun outil, sans MCP, un seul tour) lit
+   ce rapport avec `scripts/review-prompt.md` et répond un JSON.
+3. `scripts/review-verdict.py` valide cette réponse contre un vocabulaire fixe,
+   la nettoie, et rend un commentaire portant un marqueur
+   `<!-- agent-review package=… pin=<sha256 du manifest> verdict=… -->`.
+4. Un job distinct, le seul à avoir les droits d'écriture sur la PR, poste le
+   commentaire et pose `agent-approved` ou `agent-held`.
+
+Le verdict est lié à l'empreinte du manifest, pas au commit : le pin rejoué par
+l'Auto-merge garde donc sa revue, et un autre pin n'en hérite jamais.
+
+Tout ce qui sort du cadre est une retenue, jamais une fusion : réponse illisible,
+appel d'API en échec, approbation en confiance `low`, paquet non classé,
+verdict absent. Le job qui lit les données amont n'a aucun droit d'écriture et
+reçoit un token sans portée sur les PR ; l'agent n'a pas d'outil, donc rien à
+détourner, et son texte est privé de `<!--` pour qu'il ne puisse pas forger le
+marqueur que l'Auto-merge lit.
+
+Ce que cette revue ne vaut pas : elle regarde ce que l'artefact change et ce que
+l'amont en dit. Elle n'est pas une relecture humaine, ne lit pas le code natif, et
+« approuvée » ne prouve pas l'absence de porte dérobée. Un `hold` posé à la main
+l'emporte sur tout.
+
+Ce qu'elle coûte : le secret de dépôt `ANTHROPIC_API_KEY` (Settings → Secrets and
+variables → Actions), et le téléchargement de deux artefacts par release à
+relire. Le CLI de l'agent est installé depuis npm à une version figée dans
+`.github/workflows/review.yml`. Sans le secret, le workflow échoue et les PR de
+sources non signées restent simplement ouvertes.
+
+Relancer une revue : Actions → Review → Run workflow. Une PR déjà pourvue d'un
+verdict pour son pin est sautée, donc un run de plus ne coûte rien.
 
 Ce que l'auto-merge ne garantit pas : `nix flake check` construit et lance les
 tests, il ne valide ni le login, ni le keyring, ni le NPU. Un pin fusionné
@@ -262,7 +318,8 @@ nix flake check --print-build-logs
 
 Le token intégré `GITHUB_TOKEN` suffit : activer « Allow GitHub Actions to create
 and approve pull requests » dans Settings → Actions → General. Il n'y a aucun
-secret PAT à créer. Les workflows de PR créées par ce token peuvent nécessiter
+secret PAT à créer ; le seul secret du dépôt est `ANTHROPIC_API_KEY`, lu par le
+seul job qui interroge l'agent. Les workflows de PR créées par ce token peuvent nécessiter
 une approbation GitHub ; les tests du workflow Update sont donc exécutés avant
 création de la PR, sans dépendre du déclenchement d'un second workflow.
 Les Actions sont figées à des commits, et seuls les jobs Update et Auto-merge ont
@@ -308,6 +365,10 @@ consommateur et reconstruire. Cela ne restaure pas les données dans le home.
 - FastFlowLM et Lemonade : archives et `.deb` des releases GitHub officielles,
   hash SHA256 fixé et vérifié par Nix ; aucune signature éditeur n'est
   revendiquée. `autoPatchelf` modifie les binaires dans le store du consommateur.
+- La revue agent des sources non signées est une inspection de ce que l'artefact
+  change, pas une preuve : elle dépend d'un modèle, d'un rapport tronqué au-delà
+  de ses plafonds, et de données amont qu'elle lit comme indices. Elle réduit la
+  surface d'une fusion automatique, elle ne la supprime pas.
 
 ## Licences et provenance
 

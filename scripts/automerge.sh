@@ -8,7 +8,11 @@
 # its turn, so merging one does not leave the next in conflict.
 #
 # Nothing here reviews a recipe. A green build does not prove that login, the
-# keyring or the NPU still work, and this script does not claim otherwise.
+# keyring or the NPU still work, and this script does not claim otherwise. For a
+# source whose artifact nothing vouches for (scripts/update.py --trust, level
+# "unsigned"), it also requires the Review workflow's approving verdict for the
+# exact bytes of the pin; that verdict is an agent reading the artifact, which is
+# not a human review either.
 set -euo pipefail
 
 package="${1:?usage: automerge.sh PACKAGE}"
@@ -39,6 +43,24 @@ bot_name='github-actions[bot]'
 bot_mail='41898282+github-actions[bot]@users.noreply.github.com'
 cutoff=$(date -u -d "-$cooldown_days days" +%s)
 failed=0
+
+# A pin whose only guarantee is the host that served it needs the Review
+# workflow's verdict as well as the cooldown. An unknown trust level counts as
+# the weakest one: a package added without classifying it is not merged on the
+# strength of a green build alone.
+trust=$(python3 scripts/update.py --trust | jq -r --arg p "$package" '.[$p] // "unsigned"')
+echo "$package: trust level $trust"
+
+# Is there an approving verdict, from the workflow, for exactly these bytes?
+# The verdict is bound to the pin content, not to a commit, so replaying the pin
+# on top of main below keeps it valid, while a different pin never inherits it.
+reviewed() {
+	local number="$1" pin_file="$2" digest
+	digest=$(sha256sum "$pin_file" | cut -d' ' -f1)
+	gh api "repos/$GH_REPO/issues/$number/comments" --paginate \
+		--jq '.[] | select(.user.login == "github-actions[bot]") | .body' \
+		| grep -qF "agent-review package=$package pin=$digest verdict=approve"
+}
 
 # Candidates: open, non-draft pull requests opened by the updater in its own
 # branch namespace, without the "hold" label. A human branch, a draft or a
@@ -73,6 +95,23 @@ while IFS=$'\t' read -r number created branch; do
 		echo "::warning::$package #$number touches '$touched', not '$pinned' alone; left open"
 		failed=1
 		continue
+	fi
+
+	# The verdict is checked against the pin as the pull request has it, before
+	# anything is replayed: the replay reuses this same file.
+	if [[ $trust == unsigned ]]; then
+		proposed=$(mktemp)
+		if ! gh api "repos/$GH_REPO/contents/$pinned?ref=$branch" --jq .content \
+			| base64 -d > "$proposed" 2> /dev/null; then
+			echo "::warning::$package #$number: could not read its $pinned; left open"
+			failed=1
+			continue
+		fi
+		if ! reviewed "$number" "$proposed"; then
+			echo "$package: #$number has no agent approval for this pin; left open"
+			continue
+		fi
+		echo "$package: #$number carries an agent approval for this pin"
 	fi
 
 	git fetch --no-tags --quiet origin \

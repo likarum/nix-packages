@@ -266,6 +266,30 @@ UNMANAGED = {
 }
 
 
+# How each pin is verified against upstream, and therefore how much an
+# automatic merge is worth taking on trust. The Review workflow asks an agent to
+# look at the artifact itself for everything marked "unsigned", and
+# scripts/automerge.sh refuses to merge such a pin without that verdict.
+#   signed       the index carrying the hash is GPG-verified here, against a key
+#                reviewed in this repository (pkgs/*/…keyring.asc)
+#   vendor-https the hash comes from the vendor's own HTTPS index, unsigned
+#   nixpkgs      a nixpkgs revision, reviewed by the nixpkgs tree itself
+#   unsigned     the hash is computed from the downloaded artifact, and the only
+#                thing vouching for that artifact is the host serving it
+TRUST_LEVELS = ("signed", "vendor-https", "nixpkgs", "unsigned")
+REVIEWED_LEVEL = "unsigned"
+TRUST = {
+    "chatgpt-desktop": "signed",
+    "claude-desktop": "vendor-https",
+    "comfyui-desktop": "unsigned",
+    "coroslink": "unsigned",
+    "fastflowlm": "unsigned",
+    "lemonade-server": "unsigned",
+    # Not a package: the flake.lock bump the workflows handle alongside them.
+    "inputs": "nixpkgs",
+}
+
+
 def recipes():
     """Every package recipe in this repository."""
     return tuple(sorted(p.name for p in (ROOT / "pkgs").iterdir() if p.is_dir()))
@@ -296,6 +320,8 @@ def main():
     parser.add_argument("package", nargs="?", choices=PACKAGES)
     parser.add_argument("--list", action="store_true", dest="list_packages",
                         help="print the packages this updater handles, as JSON")
+    parser.add_argument("--trust", action="store_true", dest="trust_levels",
+                        help="print how each pin is verified upstream, as JSON")
     parser.add_argument("--check", action="store_true", help="exit 1 if an update exists; do not write")
     parser.add_argument("--verify", action="store_true", help="verify the current pin against upstream")
     args = parser.parse_args()
@@ -303,6 +329,11 @@ def main():
     # without editing either one.
     if args.list_packages:
         print(json.dumps(list(PACKAGES)))
+        return
+    # The Review and Auto-merge workflows read this to tell which pins may be
+    # merged on the strength of a green build alone.
+    if args.trust_levels:
+        print(json.dumps(TRUST, sort_keys=True))
         return
     if args.package is None:
         parser.error("a package is required")

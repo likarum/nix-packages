@@ -12,7 +12,7 @@ in {
   '';
   workflows = pkgs.runCommand "workflow-validation" { nativeBuildInputs = [ pkgs.actionlint ]; } ''
     actionlint ${../.github/workflows/check.yml} ${../.github/workflows/update.yml} \
-      ${../.github/workflows/automerge.yml}
+      ${../.github/workflows/automerge.yml} ${../.github/workflows/review.yml}
     touch $out
   '';
   scripts = pkgs.runCommand "script-validation" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
