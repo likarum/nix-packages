@@ -1,9 +1,9 @@
 {
-  "version": "1.0.15",
+  "version": "1.0.16",
   "sources": {
     "x86_64-linux": {
-      "url": "https://github.com/ROCm/FastFlowLM/releases/download/v1.0.15/fastflowlm_1.0.15_linux.tar.gz",
-      "hash": "sha256-aB1EwXufgs4IblyF+rALtvDIvGvNDewp6LBA25K89rs="
+      "url": "https://github.com/ROCm/FastFlowLM/releases/download/v1.0.16/fastflowlm_1.0.16_linux.tar.gz",
+      "hash": "sha256-hPs0lgTu8Otz9u66164WjPEJ+OFLHftPpEvW/dASsdk="
     }
   }
 }
