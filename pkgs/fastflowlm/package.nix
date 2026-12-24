@@ -11,15 +11,6 @@
 let
   sources = lib.importJSON ./sources.json;
   src = fetchurl { inherit (sources.sources.x86_64-linux) url hash; };
-  # Texte du fichier LICENSE_BINARY.txt de l'archive : noyaux .xclbin et
-  # bibliothèques de moteurs NPU, gratuits mais fermés, redistribuables tels quels.
-  npuBinaryLicense = {
-    shortName = "fastflowlm-npu-binary";
-    fullName = "FastFlowLM NPU Binary License (AMD)";
-    url = "https://github.com/ROCm/FastFlowLM/blob/main/LICENSE_BINARY.txt";
-    free = false;
-    redistributable = true;
-  };
 in
 stdenv.mkDerivation {
   pname = "fastflowlm";
@@ -60,8 +51,7 @@ stdenv.mkDerivation {
 
     cp -a xclbins $out/share/flm/xclbins
     install -Dm644 model_list.json model_info.json -t $out/share/flm
-    install -Dm644 LICENSE_BINARY.txt LICENSE_RUNTIME.txt THIRD_PARTY_NOTICES.txt \
-      -t $out/share/doc/fastflowlm
+    install -Dm644 THIRD_PARTY_NOTICES.txt -t $out/share/doc/fastflowlm
 
     runHook postInstall
   '';
@@ -87,13 +77,13 @@ stdenv.mkDerivation {
   meta = {
     description = "Runtime LLM FastFlowLM pour NPU AMD XDNA 2 (commande flm), avec XRT embarqué";
     longDescription = ''
-      Réemballage de l'archive portable officielle. Source amont sous MIT
-      (LICENSE_RUNTIME.txt) ; noyaux .xclbin et moteurs NPU sous licence binaire
-      AMD (LICENSE_BINARY.txt), donc paquet non libre. Le pilote noyau amdxdna
-      et le firmware NPU doivent être fournis par l'hôte.
+      Réemballage de l'archive portable officielle. Depuis la 1.0.17, l'amont
+      publie l'ensemble sous MIT, noyaux .xclbin et moteurs NPU compris ; les
+      composants tiers sont listés dans THIRD_PARTY_NOTICES.txt. Le pilote noyau
+      amdxdna et le firmware NPU doivent être fournis par l'hôte.
     '';
     homepage = "https://github.com/ROCm/FastFlowLM";
-    license = [ lib.licenses.mit npuBinaryLicense ];
+    license = lib.licenses.mit;
     platforms = [ "x86_64-linux" ];
     mainProgram = "flm";
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
