@@ -14,7 +14,7 @@ n'est ajouté par ce flake.
 | `comfyui-desktop` | AppImage ToDesktop officielle de Comfy Desktop (ComfyUI) ; environnement FHS pour les wheels Python/ROCm installées au premier lancement |
 | `claude-code-libsecret` | Claude Code de nixpkgs-unstable avec libsecret dans le chemin des bibliothèques |
 | `sddm-theme-hexa-retro` | Thème QML maison et animation issue du thème Plymouth hexa_retro |
-| `fastflowlm` | Archive portable officielle FastFlowLM (commande `flm`), avec XRT 2.25 et le greffon `amdxdna` embarqués ; **non libre** |
+| `fastflowlm` | Archive portable officielle FastFlowLM (commande `flm`), avec XRT 2.25 et le greffon `amdxdna` embarqués |
 | `lemonade-server` | Binaires officiels `lemond` et `lemonade` (API compatible OpenAI, port 13305) ; `flm` dans leur `PATH` |
 | `luciole` | Gestionnaire de fichiers Wayland de Noctalia, compilé depuis un commit de `main` (aucune release amont) ; GCC 16, wayland-protocols 1.50 ; **épinglé à la main**, hors mises à jour automatiques |
 | `remotemac` | Client Linux du Partage d'écran macOS (vidéo HEVC, son, HDR, presse-papiers, fichiers), compilé depuis un commit de `main` de `lucid-fabrics/remotemac` (aucune release amont) ; GTK 4 et libadwaita ; **épinglé à la main**, hors mises à jour automatiques |
@@ -109,8 +109,7 @@ nix run github:likarum/nix-packages#lemonade-server -- --port 13305
 ```
 
 `nix run` ... `lemond` expose l'API sur `http://127.0.0.1:13305` ; `lemonade --help`
-liste les commandes du client. Le paquet `fastflowlm` est non libre : activer
-`nixpkgs.config.allowUnfree = true` (ou un prédicat pour `fastflowlm`).
+liste les commandes du client.
 
 Le wrapper de `flm` fixe `FLM_XCLBIN_PATH`, `FLM_MODELINFO_PATH`,
 `FLM_CONFIG_PATH` (paquet lui-même) et `FLM_DISABLE_UPDATE_CHECK=1`. Ces variables

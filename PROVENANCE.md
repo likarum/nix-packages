@@ -40,11 +40,13 @@
   v1.0.12, marquée « Latest » au 2026-11-11). Choix : l'archive embarque déjà XRT
   2.25 et le greffon `libxrt_driver_xdna`, ce qui évite de compiler XRT
   (Xilinx/XRT, xdna-driver, sous-modules, long à construire sur la CI) ; aucun paquet `xrt` séparé n'est
-  donc fourni. Licences : source MIT (`LICENSE_RUNTIME.txt`) ; noyaux `.xclbin` et
-  moteurs NPU sous `LICENSE_BINARY.txt` d'AMD (usage et redistribution gratuits
-  si non modifiés, texte inclus par le paquet dans `share/doc/fastflowlm`) ; le
+  donc fourni. Licences : depuis la 1.0.17, l'amont publie l'ensemble sous MIT
+  (code d'orchestration, CLI et noyaux NPU) et a retiré `LICENSE_BINARY.txt` et
+  `LICENSE_RUNTIME.txt` de l'archive ; seul `THIRD_PARTY_NOTICES.txt` subsiste et
+  est inclus par le paquet dans `share/doc/fastflowlm`. `meta.license` vaut donc
+  `mit` (auparavant `unfree`, licence binaire AMD des `.xclbin`). Le
   `TERMS.md` mentionné par d'anciennes versions n'existe plus dans l'amont.
-  Déclarée `unfree` dans `meta.license`. La mise en place du miroir
+  La mise en place du miroir
   `lib/x86_64-linux-gnu` (racine XRT via `dladdr`) reprend la logique du script
   `flm` de l'archive, appliquée à la construction. Version : la 1.0.12 est la
   dernière stable ; la régression ROCm/FastFlowLM#655 (`--asr` + `--embed`
