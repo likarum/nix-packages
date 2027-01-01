@@ -90,6 +90,26 @@
   proposé à l'amont (lucid-fabrics/remotemac#1). Aucune mise à jour
   automatique : l'amont n'a pas de release. Monter `rev`, `version`, `hash` et
   `vendorHash` à la main, après relecture du diff amont.
+- `pkgs/mistral-desktop/package.nix` : recette originale, modèle
+  `pkgs/chatgpt-desktop/package.nix` (.deb Electron vendu, mainteneur amont
+  jamais exécuté). Binaire : `vibe-<version>-amd64-linux.deb` publié par Mistral
+  sur son flux electron-updater `latest-linux.yml`
+  (https://storage.googleapis.com/mistralai-ci-desktop-app/latest-linux.yml,
+  annonce produit : https://mistral.ai/products/vibe). La recette épingle
+  l'URL versionnée du fichier nommé, jamais d'URL « latest » ; `scripts/update.py`
+  lit ce YAML, télécharge le fichier, vérifie le `sha512` annoncé par le flux et
+  enregistre le hash SHA-256 SRI. Pas de signature claimée : le flux ne publie
+  que la dernière version, un pin ancien n'est donc vérifiable que tant qu'il
+  reste la dernière. App id amont `ai.mistral.lechat.desktop`, binaire
+  `le-chat-desktop` ; Mistral ne publie pas d'arm64. Choix locaux : le postinst
+  (update-alternatives, chmod setuid de `chrome-sandbox`, profil AppArmor vers
+  /etc) n'est jamais exécuté — NixOS laisse Chromium utiliser le bac à sable à
+  espaces de noms non privilégiés, comme chatgpt-desktop ; l'updater intégré est
+  neutralisé par le retrait de `resources/app-update.yml` (electron-updater se
+  retrouve sans fournisseur et ne télécharge plus de .deb à confier à pkexec),
+  l'application conservant sa connexion dans le trousseau système sans aucune
+  option `passwordStore` imposée. Licence : unfree (conditions d'utilisation
+  Mistral), `sourceProvenance` binaire natif.
 - Étudié sans reprise de code : https://github.com/noamsto/nix-amd-ai (MIT,
   commit `e11eddc66283c8b99a29b2ecfc719d6e7e50f791`), qui compile XRT, le greffon,
   FastFlowLM et Lemonade depuis les sources. Aucune recette n'en a été copiée,

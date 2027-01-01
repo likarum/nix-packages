@@ -24,6 +24,7 @@
         fastflowlm = final.callPackage ./pkgs/fastflowlm/package.nix { };
         lemonade-server = final.callPackage ./pkgs/lemonade-server/package.nix { };
         luciole = final.callPackage ./pkgs/luciole/package.nix { };
+        mistral-desktop = final.callPackage ./pkgs/mistral-desktop/package.nix { };
         remotemac = final.callPackage ./pkgs/remotemac/package.nix { };
       };
       pkgs = import nixpkgs {
@@ -35,7 +36,8 @@
       overlays.default = overlay;
       packages.${system} = {
         inherit (pkgs) claude-desktop chatgpt-desktop coroslink comfyui-desktop
-          claude-code-libsecret sddm-theme-hexa-retro fastflowlm lemonade-server luciole remotemac;
+          claude-code-libsecret sddm-theme-hexa-retro fastflowlm lemonade-server luciole
+          mistral-desktop remotemac;
       };
       apps.${system} = builtins.listToAttrs (map (name: {
         inherit name;
@@ -44,7 +46,7 @@
           program = nixpkgs.lib.getExe self.packages.${system}.${name};
           meta.description = "Launch ${name}";
         };
-      }) [ "claude-desktop" "chatgpt-desktop" "coroslink" "comfyui-desktop" "claude-code-libsecret" "fastflowlm" "lemonade-server" "luciole" "remotemac" ]);
+      }) [ "claude-desktop" "chatgpt-desktop" "coroslink" "comfyui-desktop" "claude-code-libsecret" "fastflowlm" "lemonade-server" "luciole" "mistral-desktop" "remotemac" ]);
       checks.${system} = import ./tests/checks.nix { inherit pkgs; };
       devShells.${system}.default = pkgs.mkShell {
         packages = with pkgs; [ python3 curl gnupg dpkg jq git shellcheck actionlint nixfmt ];

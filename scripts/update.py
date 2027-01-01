@@ -246,8 +246,40 @@ def comfy_manifest(version=None):
         "url": url, "hash": sri(hashlib.sha256(data).hexdigest())}}}
 
 
+MISTRAL_BASE = "https://storage.googleapis.com/mistralai-ci-desktop-app"
+
+
+def mistral_manifest(version=None):
+    """Follow latest-linux.yml (electron-builder metadata), pin the versioned .deb.
+
+    Mistral publishes an AppImage and a .deb per release; the recipe packages
+    the .deb, so only that entry of the files list is pinned.
+    """
+    meta = fetch(f"{MISTRAL_BASE}/latest-linux.yml").decode()
+    top = re.search(r"^version: (\S+)$", meta, re.M)
+    # The .deb block of the files list: its url line, then the sha512 that
+    # electron-updater itself verifies the download against.
+    block = re.search(r"^  - url: (\S+-amd64-linux\.deb)\n    sha512: (\S+)$", meta, re.M)
+    if not (top and block):
+        raise ValueError("unexpected latest-linux.yml layout")
+    new_version, filename, sha512 = top.group(1), block.group(1), block.group(2)
+    version_key(new_version)
+    if version is not None and version != new_version:
+        # Only the latest release is published; --verify then checks the pin as is.
+        raise ValueError(f"mistral-desktop {version} is no longer the published release")
+    if not re.fullmatch(rf"vibe-{re.escape(new_version)}-amd64-linux\.deb", filename):
+        raise ValueError(f"unexpected .deb name: {filename!r}")
+    url = f"{MISTRAL_BASE}/{filename}"
+    data = fetch(url)
+    if base64.b64encode(hashlib.sha512(data).digest()).decode() != sha512:
+        raise ValueError("Mistral Vibe Desktop .deb differs from the advertised sha512")
+    return {"version": new_version, "sources": {"x86_64-linux": {
+        "url": url, "hash": sri(hashlib.sha256(data).hexdigest())}}}
+
+
 MANIFESTS = {
     "comfyui-desktop": comfy_manifest,
+    "mistral-desktop": mistral_manifest,
     **{name: functools.partial(deb_manifest, name)
        for name in ("claude-desktop", "chatgpt-desktop")},
     **{name: functools.partial(github_release_manifest, name) for name in GITHUB_RELEASES},

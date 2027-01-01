@@ -1,0 +1,9 @@
+{
+  "version": "1.14.0",
+  "sources": {
+    "x86_64-linux": {
+      "url": "https://storage.googleapis.com/mistralai-ci-desktop-app/vibe-1.14.0-amd64-linux.deb",
+      "hash": "sha256-s5v7gmaYWg1L568gZpOXS5Adj4/qiCgcopPopQtIVkE="
+    }
+  }
+}
