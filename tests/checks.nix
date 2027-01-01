@@ -1,6 +1,6 @@
 { pkgs }:
 let
-  inherit (pkgs) lib chatgpt-desktop claude-desktop coroslink comfyui-desktop claude-code-libsecret sddm-theme-hexa-retro fastflowlm lemonade-server luciole remotemac;
+  inherit (pkgs) lib chatgpt-desktop claude-desktop coroslink comfyui-desktop claude-code-libsecret sddm-theme-hexa-retro fastflowlm lemonade-server luciole mistral-desktop remotemac;
 in {
   inherit chatgpt-desktop claude-desktop coroslink comfyui-desktop claude-code-libsecret sddm-theme-hexa-retro
     fastflowlm lemonade-server luciole remotemac;
@@ -38,6 +38,18 @@ in {
     # Avoid grep -q + pipefail/SIGPIPE on this large archive listing.
     asar list --is-pack "$archive" > archive-files
     grep -q '^unpack : /node_modules/better-sqlite3/build/Release/better_sqlite3.node$' archive-files
+    touch $out
+  '';
+  mistral-desktop-files = pkgs.runCommand "mistral-desktop-files" { nativeBuildInputs = [ pkgs.glibc.bin ]; } ''
+    # Sans affichage ni trousseau : les fichiers sont ceux attendus, le lanceur
+    # et le binaire amont sont en place, et l'updater intégré est bien neutralisé.
+    test -x ${mistral-desktop}/bin/mistral-desktop
+    test -x ${mistral-desktop}/lib/mistral-desktop/le-chat-desktop
+    test -s ${mistral-desktop}/share/applications/ai.mistral.lechat.desktop.desktop
+    grep -q "Exec=${mistral-desktop}/bin/mistral-desktop" ${mistral-desktop}/share/applications/ai.mistral.lechat.desktop.desktop
+    test -s ${mistral-desktop}/share/icons/hicolor/512x512/apps/le-chat-desktop.png
+    # L'updater neutralisé : electron-updater sans fournisseur ne télécharge rien.
+    test ! -e ${mistral-desktop}/lib/mistral-desktop/resources/app-update.yml
     touch $out
   '';
   claude-libsecret = pkgs.runCommand "claude-libsecret" { nativeBuildInputs = [ pkgs.python3 ]; } ''
